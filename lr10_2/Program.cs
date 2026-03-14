@@ -6,9 +6,6 @@ namespace lr10_2
 {
     class Program
     {
-
-        List<Error> errors = new List<Error>();
-
         static void Main(string[] args)
         {
             HttpListener httpListener = new HttpListener();
@@ -31,6 +28,7 @@ namespace lr10_2
                         }
                         catch (Exception ex)
                         {
+                            errors.Add(new Error("Request", "Ошибка обработки запроса"));
                             Console.WriteLine($"Ошибка обработки запроса: {ex.Message}");
                         }
                     });
@@ -38,7 +36,7 @@ namespace lr10_2
             }
             catch (Exception ex)
             {
-                
+                errors.Add(new Error("Server", "Ошибка сервера")); 
                 Console.WriteLine($"Ошибка сервера: {ex.Message}");
             }
             finally
@@ -62,20 +60,42 @@ namespace lr10_2
                 {
                     HandleTasksRequest(request, response, segments);
                 }
+                else if (segments.Length == 0 || segments[0].ToLower() == "errors")
+                {
+                    HandleErrorsRequest(request, response, segments);
+                }
                 else
                 {
                     response.StatusCode = 404;
+                    errors.Add(new Error("Endpoint", "Конечная точка не найдены"));
                     SendResponse(response, new { error = "Endpoint not found" });
                 }
             }
             catch (Exception ex)
             {
                 response.StatusCode = 500;
+                errors.Add(new Error("Server", "Ошибка сервера"));
                 SendResponse(response, new { error = "Internal server error", details = ex.Message });
             }
             finally
             {
                 response.Close();
+            }
+        }
+
+        static void HandleErrorsRequest(HttpListenerRequest request, HttpListenerResponse response, string[] segments)
+        {
+            string method = request.HttpMethod;
+
+            if (method == "GET" && segments.Length == 1)
+            {
+                response.StatusCode = 200;
+                SendResponse(response, errors);
+            }else
+            {
+                response.StatusCode = 400;
+                errors.Add(new Error("Server", "Метод не найден или неверный URL"));
+                SendResponse(response, new { error = "Method not found" });
             }
         }
 
@@ -100,6 +120,7 @@ namespace lr10_2
                 else
                 {
                     response.StatusCode = 404;
+                    errors.Add(new Error("Tasks", "Задача не найдена"));
                     SendResponse(response, new { error = "Task not found" });
                 }
             }
@@ -113,6 +134,18 @@ namespace lr10_2
                         string body = reader.ReadToEnd();
                         var newTask = JsonSerializer.Deserialize<TaskItem>(body);
 
+                        if (string.IsNullOrEmpty(newTask?.Title))
+                        {
+                            errors.Add(new Error("Title", "Пустое название"));
+                            response.StatusCode = 400;
+                            SendResponse(response, new { error = "Empty title" });
+                        }else if (newTask?.Title.Length > 100)
+                        {
+                            errors.Add(new Error("Title", "Слишком длинное название"));
+                            response.StatusCode = 400;
+                            SendResponse(response, new { error = "Title is too long" });
+                        }
+
                         if (newTask != null)
                         {
                             newTask.Id = _tasks.Max(t => t.Id) + 1;
@@ -124,6 +157,7 @@ namespace lr10_2
                         else
                         {
                             response.StatusCode = 400;
+                            errors.Add(new Error("Data", "Неверный формат данных"));
                             SendResponse(response, new { error = "Invalid task data" });
                         }
                     }
@@ -131,6 +165,7 @@ namespace lr10_2
                 catch
                 {
                     response.StatusCode = 400;
+                    errors.Add(new Error("JSON", "Неверный формат данных"));
                     SendResponse(response, new { error = "Invalid JSON format" });
                 }
             }
@@ -147,6 +182,19 @@ namespace lr10_2
                             string body = reader.ReadToEnd();
                             var updatedTask = JsonSerializer.Deserialize<TaskItem>(body);
 
+                            if (string.IsNullOrEmpty(updatedTask?.Title))
+                            {
+                                errors.Add(new Error("Title", "Пустое название"));
+                                response.StatusCode = 400;
+                                SendResponse(response, new { error = "Empty title" });
+                            }
+                            else if (updatedTask?.Title.Length > 100)
+                            {
+                                errors.Add(new Error("Title", "Слишком длинное название"));
+                                response.StatusCode = 400;
+                                SendResponse(response, new { error = "Title is too long" });
+                            }
+
                             if (updatedTask != null)
                             {
                                 existingTask.Title = updatedTask.Title ?? existingTask.Title;
@@ -159,6 +207,7 @@ namespace lr10_2
                             else
                             {
                                 response.StatusCode = 400;
+                                errors.Add(new Error("Data", "Неверный формат данных"));
                                 SendResponse(response, new { error = "Invalid task data" });
                             }
                         }
@@ -166,12 +215,14 @@ namespace lr10_2
                     catch
                     {
                         response.StatusCode = 400;
+                        errors.Add(new Error("JSON", "Неверный формат данных"));
                         SendResponse(response, new { error = "Invalid JSON format" });
                     }
                 }
                 else
                 {
                     response.StatusCode = 404;
+                    errors.Add(new Error("Tasks", "Задача не найдена"));
                     SendResponse(response, new { error = "Task not found" });
                 }
             }
@@ -187,6 +238,7 @@ namespace lr10_2
                 else
                 {
                     response.StatusCode = 404;
+                    errors.Add(new Error("Tasks", "Задача не найдена"));
                     SendResponse(response, new { error = "Task not found" });
                 }
             }
@@ -194,6 +246,7 @@ namespace lr10_2
             else
             {
                 response.StatusCode = 405;
+                errors.Add(new Error("Server", "Метод не найден или неверный URL"));
                 SendResponse(response, new { error = "Method not allowed or invalid URL" });
             }
         }
@@ -216,6 +269,8 @@ namespace lr10_2
             new TaskItem { Id = 2, Title = "Проверить почту", IsCompleted = true },
             new TaskItem { Id = 3, Title = "Купить продукты", IsCompleted = false }
         };
+
+        static List<Error> errors = new List<Error>();
     }
 
 }

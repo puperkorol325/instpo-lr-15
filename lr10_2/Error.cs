@@ -3,8 +3,8 @@ namespace lr10_2
 {
 	public class Error
 	{
-		public string field;
-		public string messsage;
+		public string field { get; set; }
+		public string messsage { get; set; }
 		public Error(string field, string message)
 		{
 			this.field = field;

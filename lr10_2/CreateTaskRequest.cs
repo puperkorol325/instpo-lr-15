@@ -8,4 +8,3 @@ namespace lr10_2
         public int? Priority { get; set; }
     }
 }
-

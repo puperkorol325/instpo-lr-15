@@ -1,0 +1,62 @@
+﻿name: CI - Task API Console
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  PROJECT_PATH: 'lr10_2.csproj'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.PROJECT_PATH }}
+      
+      - name: Build
+        run: dotnet build ${{ env.PROJECT_PATH }} --no-restore -c Release
+      
+      # 👇 Если нет тестов — закомментируй этот шаг
+      - name: Test
+        run: dotnet test ${{ env.PROJECT_PATH }} --no-build -c Release --verbosity normal
+      
+      - name: Publish
+        run: dotnet publish ${{ env.PROJECT_PATH }} -c Release -o ./publish --no-build
+      
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: task-api-publish
+          path: ./publish
+          retention-days: 7
+
+  deploy-docs:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy docs to GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

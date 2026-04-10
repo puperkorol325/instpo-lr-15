@@ -9,15 +9,36 @@ namespace lr10_2
 {
     class Program
     {
-        private const string JwtSecret = "YourSuperSecretKeyForJWTAuthentication2025!";
-        private const string JwtIssuer = "TaskApiServer";
-        private const string JwtAudience = "TaskApiClient";
-        private const int JwtExpirationMinutes = 60;
+        static private string JwtSecret;
+        static private string JwtIssuer;
+        static private string JwtAudience;
+        static private int JwtExpirationMinutes;
 
         static void Main(string[] args)
         {
+            var configPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+            var json = File.ReadAllText(configPath);
+            var config = JsonSerializer.Deserialize<AppConfig>(json) ?? new AppConfig();
+
+            var envPort = Environment.GetEnvironmentVariable("API_PORT");
+            if (!string.IsNullOrEmpty(envPort) && int.TryParse(envPort, out var port))
+            {
+                config.ListenUrls = new[] { $"http://localhost:{port}/" };
+            }
+            var envSecret = Environment.GetEnvironmentVariable("JWT_SECRET");
+            JwtSecret = config.JwtSecret;
+            JwtIssuer = config.JwtIssuer;
+            JwtAudience = config.JwtAudience;
+            JwtExpirationMinutes = config.JwtExpirationMinutes;
+            if (!string.IsNullOrEmpty(envSecret)) config.JwtSecret = envSecret;
+
+            SimpleLogger.Initialize(config.LogFilePath, config.LogLevel);
+            SimpleLogger.Info($"🚀 Сервер запускается. URL: {string.Join(", ", config.ListenUrls)}");
+            SimpleLogger.Info($"📊 Уровень логирования: {config.LogLevel}");
+
             HttpListener httpListener = new HttpListener();
-            httpListener.Prefixes.Add("http://localhost:5000/");
+            foreach (var url in config.ListenUrls)
+                httpListener.Prefixes.Add(url);
 
             try
             {
@@ -160,7 +181,6 @@ namespace lr10_2
                     id = _users[_users.Count - 1].Id + 1;
                 }
 
-                // Создание пользователя
                 var newUser = new User
                 {
                     Id = id,

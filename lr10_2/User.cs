@@ -15,7 +15,6 @@ namespace lr10_2
     {
         public static string HashPassword(string password)
         {
-            Console.WriteLine(password);
             var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(password));
             return Convert.ToBase64String(bytes);
         }
